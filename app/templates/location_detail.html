@@ -1,0 +1,361 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+		<title>{{ location.name }} Section Details</title>
+	<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+	<style>
+		body { background: #f8f9fa; }
+		.entry-photo { max-width: 80px; max-height: 80px; border-radius: 8px; }
+		.card { margin-bottom: 1.5rem; }
+		/* .add-entry-btn { width: 100%; } */
+		.add-entry-btn { min-width: 44px; padding-left: 1rem; padding-right: 1rem; }
+		.card-header .add-entry-btn { margin-left: 0.5rem; }
+		@media (max-width: 600px) {
+			.card-header { flex-direction: column; align-items: stretch; }
+			.card-header .add-entry-btn { margin-left: 0; margin-top: 0.5rem; width: 100%; }
+		}
+		.entry-form input, .entry-form textarea { font-size: 1rem; }
+		.camera-btn { font-size: 1.2rem; }
+	</style>
+</head>
+<body>
+	   <div class="container py-3">
+		   <div class="d-flex align-items-center mb-3">
+			   <h2 class="me-auto mb-0">{{ location.name }} <small class="text-muted">- Details</small></h2>
+			   <a href="/" class="btn btn-outline-primary btn-sm ms-2">Home</a>
+		   </div>
+		   <!-- Location summary info (name, address, group, date) will go here -->
+		   <div id="location-summary" class="mb-4"></div>
+
+		   <!-- Render sections with Jinja, passing both name and id -->
+		   <div id="sections-container">
+			   {% for section in location.sections %}
+			   <div class="card" data-section-id="{{ section.id }}" data-section-name="{{ section.name }}">
+				   <div class="card-header d-flex justify-content-between align-items-center">
+					   <span class="section-toggle d-flex align-items-center" style="cursor:pointer;user-select:none;">
+						   <span class="chevron me-1" style="transition:transform 0.2s;">&#9660;</span>
+						   <span>{{ section.name }}</span>
+					   </span>
+					   <button class="btn btn-primary btn-sm add-entry-btn" data-section-id="{{ section.id }}" data-section-name="{{ section.name }}">Add</button>
+				   </div>
+				   <div class="card-body" style="display:block;">
+					   <div class="entries" id="entries-{{ section.id }}"></div>
+				   </div>
+			   </div>
+			   {% endfor %}
+		   </div>
+	   </div>
+
+	<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+	<script>
+   // Section expand/collapse logic
+	document.addEventListener('DOMContentLoaded', function() {
+		document.querySelectorAll('.section-toggle').forEach(span => {
+			span.addEventListener('click', function() {
+				const cardBody = span.closest('.card').querySelector('.card-body');
+				const chevron = span.querySelector('.chevron');
+				if (cardBody.style.display === 'none') {
+					cardBody.style.display = 'block';
+					if (chevron) chevron.style.transform = 'rotate(0deg)';
+				} else {
+					cardBody.style.display = 'none';
+					if (chevron) chevron.style.transform = 'rotate(-90deg)';
+				}
+			});
+		});
+	});
+	// Section field definitions (should match backend for each section type)
+	const sectionFields = {
+		'Computers': [
+			{name: 'Name', key: 'name'},
+			{name: 'Location', key: 'location'},
+			{name: 'Manufacturer', key: 'manufacturer'},
+			{name: 'Age', key: 'age'},
+			{name: 'Operating System', key: 'os'},
+			{name: 'Admin Credentials', key: 'admin_credentials'},
+			{name: 'Notes', key: 'notes'}
+		],
+		'Printers': [
+			{name: 'Name', key: 'name'},
+			{name: 'Location', key: 'location'},
+			{name: 'Manufacturer', key: 'manufacturer'},
+			{name: 'Age', key: 'age'},
+			{name: 'Admin Credentials', key: 'admin_credentials'},
+			{name: 'Notes', key: 'notes'}
+		]
+	};
+	   // Placeholder for location summary (to be filled by backend or JS)
+	   // document.getElementById('location-summary').innerHTML = '<em>Loading location info...</em>';
+
+	   // Add button logic for each section
+	   document.addEventListener('DOMContentLoaded', function() {
+		   document.querySelectorAll('.add-entry-btn').forEach(btn => {
+			   btn.addEventListener('click', function() {
+				   const sectionId = btn.getAttribute('data-section-id');
+				   const sectionName = btn.getAttribute('data-section-name');
+				   showEntryForm(sectionId, sectionName);
+			   });
+		   });
+		   // Load all entries for each section
+		   document.querySelectorAll('.card[data-section-id]').forEach(card => {
+			   const sectionId = card.getAttribute('data-section-id');
+			   const sectionName = card.getAttribute('data-section-name');
+			   loadEntries(sectionId, sectionName);
+		   });
+	   });
+
+	// Show entry add form for a section (per-item photo logic)
+	   function showEntryForm(sectionId, sectionName, entry = null) {
+		   const entriesDiv = document.getElementById(`entries-${sectionId}`);
+		   // Only one add/edit form at a time
+		   if (entriesDiv.querySelector('.entry-form')) return;
+		   const formDiv = document.createElement('div');
+		   formDiv.className = 'mb-2 p-2 border rounded entry-form';
+		   let html = '<form>';
+		   // Camera icon/photo input FIRST
+		   html += `<div class='mb-2 d-flex align-items-center'>
+			   <button type='button' class='btn btn-secondary btn-sm me-2 camera-btn'>📷</button>
+			   <img class='photo-preview entry-photo ms-2' style='display:none;' />
+		   </div>`;
+		   (sectionFields[sectionName] || []).forEach(field => {
+			   html += `<div class='mb-1'><label class='form-label small'>${field.name}</label><input type='text' class='form-control form-control-sm' name='${field.key}' value='${entry && entry.data && entry.data[field.key] ? entry.data[field.key] : ''}' required></div>`;
+		   });
+		   html += `<button type='submit' class='btn btn-success btn-sm'>Save</button> <button type='button' class='btn btn-outline-secondary btn-sm cancel-btn'>Cancel</button>`;
+		   html += '</form>';
+		   formDiv.innerHTML = html;
+		   // Cancel button logic
+		   formDiv.querySelector('.cancel-btn').onclick = function() {
+			   formDiv.remove();
+		   };
+		   // Per-form photo data
+		   let photoData = null;
+		   // If editing and entry has photo, show preview
+		   if (entry && entry.photo) {
+			   const preview = formDiv.querySelector('.photo-preview');
+			   preview.src = `/entry/${entry.id}/photo/view?${Date.now()}`;
+			   preview.style.display = 'inline-block';
+		   }
+		   // Camera button logic
+		   formDiv.querySelector('.camera-btn').onclick = function() {
+			   capturePhoto(formDiv, function(dataUrl) {
+				   photoData = dataUrl;
+				   const preview = formDiv.querySelector('.photo-preview');
+				   preview.src = dataUrl;
+				   preview.style.display = 'inline-block';
+			   });
+		   };
+		   // Save handler
+		   formDiv.querySelector('form').onsubmit = function(e) {
+			   e.preventDefault();
+			   console.log('Form submitted', entry);
+			   const formData = {};
+			   (sectionFields[sectionName] || []).forEach(field => {
+				   formData[field.key] = formDiv.querySelector(`[name='${field.key}']`).value;
+			   });
+			   let url, method, body;
+			   if (entry && entry.id) {
+				   url = `/entry/${entry.id}/edit`;
+				   method = 'POST';
+				   body = JSON.stringify({data: formData});
+				   console.log('Editing entry', entry.id, 'URL:', url);
+			   } else {
+				   url = `/section/${sectionId}/entry/add`;
+				   method = 'POST';
+				   body = JSON.stringify({data: formData});
+				   console.log('Adding new entry to section', sectionId, 'URL:', url);
+			   }
+			   fetch(url, {
+				   method: method,
+				   headers: {'Content-Type': 'application/json'},
+				   body: body
+			   })
+			   .then(r => {
+				   console.log('Response status:', r.status);
+				   return r.json();
+			   })
+			   .then(resp => {
+				   console.log('Response:', resp);
+				   if (resp.success) {
+					   // If photo was captured, upload it
+					   const eid = entry && entry.id ? entry.id : resp.entry_id;
+					   if (photoData) {
+						   uploadPhoto(eid, photoData, function() {
+							   loadEntries(sectionId, sectionName);
+							   formDiv.remove();
+						   });
+					   } else {
+						   loadEntries(sectionId, sectionName);
+						   formDiv.remove();
+					   }
+				   }
+			   })
+			   .catch(err => {
+				   console.error('Error saving entry:', err);
+				   alert('Error saving entry: ' + err.message);
+			   });
+		   };
+		   entriesDiv.prepend(formDiv);
+	   }
+
+	// Render all entries for a section
+	   function loadEntries(sectionId, sectionName) {
+		   fetch(`/section/${sectionId}/entries`).then(r => r.json()).then(data => {
+			   const entriesDiv = document.getElementById(`entries-${sectionId}`);
+			   entriesDiv.innerHTML = '';
+			   data.entries.forEach(entry => {
+				   entriesDiv.appendChild(renderEntry(sectionName, entry));
+			   });
+		   });
+	   }
+
+	// Render a single entry (fields in order, with photo and delete)
+	   function renderEntry(sectionName, entry) {
+		   const div = document.createElement('div');
+		   div.className = 'mb-2 p-2 border rounded d-flex align-items-center';
+		   let html = '<div class="flex-grow-1">';
+		   (sectionFields[sectionName] || []).forEach(field => {
+			   if (entry.data && entry.data[field.key]) {
+				   html += `<div><strong>${field.name}:</strong> ${entry.data[field.key]}</div>`;
+			   }
+		   });
+		   html += '</div>';
+		   if (entry.photo) {
+			   html += `<img src="/entry/${entry.id}/photo/view?${Date.now()}" class="entry-photo ms-2" alt="Photo" />`;
+		   }
+		   // Ensure section_id is present in entry (needed for edit)
+		   let entryWithSection = Object.assign({}, entry, {section_id: entry.section_id || entry.sectionId || ''});
+		   html += `<button class="btn btn-outline-secondary btn-sm ms-2 edit-entry-btn">Edit</button>`;
+		   html += `<button class="btn btn-danger btn-sm ms-2" onclick="deleteEntry(${entry.id})">Delete</button>`;
+		   div.innerHTML = html;
+		   // Add Edit button event handler
+		   const editBtn = div.querySelector('.edit-entry-btn');
+		   if (editBtn) {
+			   editBtn.addEventListener('click', function() {
+				   // Use section_id from entry or fallback
+				   const secId = entry.section_id || entry.sectionId || div.closest('.card').getAttribute('data-section-id');
+				   showEntryForm(secId, sectionName, entry);
+			   });
+		   }
+		   return div;
+	   }
+
+	// Delete entry
+	   function deleteEntry(entryId) {
+		   if (!confirm('Delete this entry?')) return;
+		   // Find the section/card for this entry to reload after delete
+		   let card = null;
+		   document.querySelectorAll('.card[data-section-id]').forEach(c => {
+			   if (c.querySelector(`button[onclick*="${entryId}"]`)) card = c;
+		   });
+		   let sectionId = card ? card.getAttribute('data-section-id') : null;
+		   let sectionName = card ? card.getAttribute('data-section-name') : null;
+		   fetch(`/entry/${entryId}/delete`, {method: 'POST'}).then(r => r.json()).then(resp => {
+			   if (resp.success && sectionId && sectionName) loadEntries(sectionId, sectionName);
+		   });
+	   }
+
+	// On page load, load all entries for each section
+	document.addEventListener('DOMContentLoaded', function() {
+		sectionOrder.forEach(section => {
+			loadEntries(section);
+		});
+	});
+
+	// Photo upload helper
+	function uploadPhoto(entryId, dataUrl, cb) {
+		// Convert dataURL to Blob
+		fetch(dataUrl)
+			.then(res => res.blob())
+			.then(blob => {
+				const formData = new FormData();
+				formData.append('photo', blob, 'photo.jpg');
+				fetch(`/entry/${entryId}/photo`, {
+					method: 'POST',
+					body: formData
+				}).then(() => cb && cb());
+			});
+	}
+
+	// Per-form photo capture logic (getUserMedia or file input fallback)
+	function capturePhoto(formDiv, cb) {
+		if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+			if (document.getElementById('camera-modal')) return;
+			const modal = document.createElement('div');
+			modal.id = 'camera-modal';
+			modal.style.position = 'fixed';
+			modal.style.top = 0;
+			modal.style.left = 0;
+			modal.style.width = '100vw';
+			modal.style.height = '100vh';
+			modal.style.background = 'rgba(0,0,0,0.8)';
+			modal.style.display = 'flex';
+			modal.style.alignItems = 'center';
+			modal.style.justifyContent = 'center';
+			modal.style.zIndex = 9999;
+			const video = document.createElement('video');
+			video.autoplay = true;
+			video.style.maxWidth = '90vw';
+			video.style.maxHeight = '60vh';
+			const snapBtn = document.createElement('button');
+			snapBtn.textContent = 'Take Photo';
+			snapBtn.className = 'btn btn-success m-3';
+			const cancelBtn = document.createElement('button');
+			cancelBtn.textContent = 'Cancel';
+			cancelBtn.className = 'btn btn-secondary m-3';
+			const controls = document.createElement('div');
+			controls.appendChild(snapBtn);
+			controls.appendChild(cancelBtn);
+			const inner = document.createElement('div');
+			inner.appendChild(video);
+			inner.appendChild(controls);
+			modal.appendChild(inner);
+			document.body.appendChild(modal);
+			let stream = null;
+			navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } })
+				.then(function(s) {
+					stream = s;
+					video.srcObject = stream;
+				});
+			snapBtn.onclick = function() {
+				const canvas = document.createElement('canvas');
+				canvas.width = video.videoWidth;
+				canvas.height = video.videoHeight;
+				const ctx = canvas.getContext('2d');
+				ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+				const dataUrl = canvas.toDataURL('image/jpeg');
+				if (stream) stream.getTracks().forEach(track => track.stop());
+				document.body.removeChild(modal);
+				cb(dataUrl);
+			};
+			cancelBtn.onclick = function() {
+				if (stream) stream.getTracks().forEach(track => track.stop());
+				document.body.removeChild(modal);
+			};
+		} else {
+			let input = document.createElement('input');
+			input.type = 'file';
+			input.accept = 'image/*';
+			input.capture = 'environment';
+			input.style.display = 'none';
+			input.onchange = function(e) {
+				const file = e.target.files[0];
+				if (file) {
+					const reader = new FileReader();
+					reader.onload = function(ev) {
+						cb(ev.target.result);
+					};
+					reader.readAsDataURL(file);
+				}
+			};
+			document.body.appendChild(input);
+			input.click();
+			setTimeout(() => document.body.removeChild(input), 1000);
+		}
+	}
+	</script>
+</body>
+</html>
+
